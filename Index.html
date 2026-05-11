@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Voice Channel Salary Tracker</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff00ff'%3E%3Cpath d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 4c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 13c-2.33 0-4.31-1.46-5.11-3.5h10.22c-.8 2.04-2.78 3.5-5.11 3.5z'/%3E%3C/svg%3E">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore-compat.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%); color: #e0e0e0; min-height: 100vh; }
+        .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); backdrop-filter: blur(10px); display: flex; justify-content: center; align-items: center; z-index: 10000; }
+        .login-popup { background: linear-gradient(135deg, #1a1a2e, #0a0a0a); padding: 2rem; border-radius: 20px; border: 2px solid #ff00ff; width: 100%; max-width: 450px; }
+        .login-popup h2 { text-align: center; margin-bottom: 0.5rem; background: linear-gradient(135deg,#ff00ff,#00ced1); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .login-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #ff00ff; padding-bottom: 10px; }
+        .login-tab { flex: 1; text-align: center; padding: 8px; cursor: pointer; border-radius: 30px; transition: 0.2s; }
+        .login-tab.active { background: linear-gradient(135deg,#ff00ff,#00ced1); color: white; }
+        .form-group { margin-bottom: 1.2rem; }
+        label { display: block; margin-bottom: 0.4rem; font-weight: 500; color: #ff00ff; font-size: 0.85rem; }
+        input, select, textarea { width: 100%; padding: 10px; background: rgba(20,20,40,0.9); border: 1px solid #ff00ff; color: #e0e0e0; border-radius: 8px; font-size: 14px; }
+        .btn-primary { background: linear-gradient(135deg,#ff00ff,#00ced1); color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; font-weight: 600; width: 100%; margin-top: 8px; }
+        .btn-secondary { background: rgba(255,0,255,0.2); color: #ff00ff; border: 1px solid #ff00ff; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+        .btn-danger { background: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+        .btn-small { padding: 4px 8px; font-size: 11px; }
+        .login-error { background: rgba(220,53,69,0.2); border: 1px solid #dc3545; padding: 8px; border-radius: 8px; margin-bottom: 1rem; text-align: center; font-size: 13px; display: none; }
+        .main-app { display: none; }
+        .navbar { background: rgba(20,20,40,0.95); backdrop-filter: blur(10px); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; border-bottom: 2px solid #ff00ff; }
+        .logo { font-size: 1.3rem; font-weight: 800; background: linear-gradient(135deg,#ff00ff,#00ced1); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .welcome-note { background: rgba(0,206,209,0.15); padding: 6px 15px; border-radius: 30px; font-size: 13px; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
+        .top-three { display: flex; gap: 20px; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: stretch; }
+        .profile-box, .kpi-box, .earning-box { background: rgba(30,30,50,0.8); backdrop-filter: blur(8px); border-radius: 20px; padding: 1.5rem; border: 1px solid rgba(255,0,255,0.3); }
+        .profile-box { flex: 1; min-width: 220px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+        .profile-pic { width: 200px; height: 200px; object-fit: cover; border: 3px solid #ff00ff; border-radius: 12px; margin-bottom: 12px; cursor: pointer; }
+        .kpi-box { flex: 2; min-width: 300px; text-align: center; }
+        .kpi-letters { display: flex; justify-content: center; gap: 20px; margin: 15px 0; flex-wrap: wrap; }
+        .kpi-letter { width: 100px; height: 100px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 800; cursor: pointer; border: 3px solid transparent; transition: 0.2s; color: white; }
+        .kpi-letter.selected { border-color: white; box-shadow: 0 0 20px rgba(255,255,255,0.5); transform: scale(1.05); }
+        .kpi-tagline { margin-top: 15px; font-size: 0.9rem; color: #ccc; min-height: 2.5em; }
+        .earning-box { flex: 1; min-width: 220px; }
+        .earning-item { display: flex; justify-content: space-between; margin: 8px 0; font-size: 15px; }
+        .earning-item.total { font-size: 20px; font-weight: bold; border-top: 1px solid #ff00ff; padding-top: 8px; margin-top: 10px; }
+        .stat-row { display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 20px; }
+        .stat-card { background: linear-gradient(135deg, rgba(255,0,255,0.1), rgba(0,206,209,0.1)); padding: 1rem; border-radius: 15px; flex: 1; min-width: 120px; text-align: center; }
+        .stat-number { font-size: 1.8rem; font-weight: 800; background: linear-gradient(135deg,#ff00ff,#00ced1); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .stat-label { font-size: 11px; margin-top: 5px; color: #aaa; }
+        .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .tab { padding: 8px 18px; background: rgba(255,255,255,0.1); border-radius: 30px; cursor: pointer; font-size: 13px; transition: 0.2s; }
+        .tab.active { background: linear-gradient(135deg,#ff00ff,#00ced1); color: white; }
+        .card { background: rgba(30,30,50,0.8); backdrop-filter: blur(8px); border-radius: 15px; padding: 1.2rem; margin-bottom: 1.5rem; border: 1px solid rgba(255,0,255,0.3); }
+        .card h3 { color: #00ced1; margin-bottom: 1rem; }
+        .attendance-table-wrap { overflow-x: auto; max-height: 500px; }
+        .attendance-table { border-collapse: collapse; width: 100%; min-width: 800px; font-size: 12px; }
+        .attendance-table th, .attendance-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,0,255,0.2); white-space: nowrap; }
+        .attendance-table th { background: rgba(255,0,255,0.2); color: #00ced1; }
+        .attendance-table th.sticky-col, .attendance-table td.sticky-col { position: -webkit-sticky; position: sticky; left: 0; background: #1a1a2e; z-index: 1; }
+        .sticky-col.col1 { left: 0; min-width: 80px; }
+        .sticky-col.col2 { left: 80px; min-width: 120px; }
+        .sticky-col.col3 { left: 200px; min-width: 110px; }
+        .sticky-col.col4 { left: 310px; min-width: 110px; }
+        .date-cell-top { font-weight: 600; display: block; }
+        .date-cell-day { font-size: 0.8em; color: #aaa; display: block; }
+        .inline-edit-table td input, .inline-edit-table td select { width: 100%; padding: 4px; background: #1e1e2e; border: 1px solid #ff00ff; color: white; border-radius: 4px; }
+        .call-btn { color: #00ced1; text-decoration: none; margin-left: 8px; font-size: 1.2em; }
+        .period-tabs { display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0; }
+        .period-tab { padding: 6px 14px; background: rgba(255,0,255,0.1); border-radius: 20px; cursor: pointer; font-size: 12px; border: 1px solid #ff00ff; }
+        .period-tab.active { background: #ff00ff; color: white; }
+        .cell-short { font-weight: bold; padding: 2px 6px; border-radius: 4px; display: inline-block; min-width: 30px; text-align: center; }
+        .emoji-picker { position: absolute; background: #1e1e2e; border: 1px solid #ff00ff; border-radius: 8px; padding: 5px; display: none; z-index: 10; flex-wrap: wrap; gap: 5px; max-width: 200px; }
+        .emoji-btn { background: none; border: none; font-size: 1.2em; cursor: pointer; }
+        .msg-hidden { opacity: 0.5; text-decoration: line-through; }
+        .search-box { margin-bottom: 10px; }
+        .search-box input { width: 250px; padding: 6px 10px; background: #1e1e2e; border: 1px solid #ff00ff; color: white; border-radius: 8px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; z-index: 20000; }
+        .modal-content { background: linear-gradient(135deg, #1a1a2e, #0a0a0a); padding: 2rem; border-radius: 15px; border: 2px solid #ff00ff; min-width: 400px; text-align: center; }
+        @media (max-width: 768px) { .top-three { flex-direction: column; } .kpi-letter { width: 70px; height: 70px; font-size: 32px; } }
+    </style>
+</head>
+<body>
+<!-- LOGIN OVERLAY -->
+<div id="loginOverlay" class="login-overlay">
+    <div class="login-popup">
+        <h2>🎤 Voice Channel Salary Tracker</h2>
+        <div class="login-tabs" id="loginTabs">
+            <div class="login-tab active" data-tab="user">👤 User (OSS only)</div>
+            <div class="login-tab" data-tab="admin">👑 Admin (password)</div>
+        </div>
+        <div id="loginError" class="login-error"></div>
+        <div id="userLoginPanel">
+            <div class="form-group"><label>📇 OSS ID</label><div style="display:flex; gap:5px;"><span style="background:#ff00ff20; padding:8px; border-radius:6px;">BD-GX</span><input type="text" id="userOssSuffix" placeholder="e.g., 3448"></div></div>
+            <button class="btn-primary" id="userLoginBtn">Continue as User</button>
+        </div>
+        <div id="adminLoginPanel" style="display:none">
+            <div class="form-group"><label>📇 Admin OSS ID</label><div style="display:flex; gap:5px;"><span style="background:#ff00ff20; padding:8px; border-radius:6px;">BD-GX</span><input type="text" id="adminOssSuffix" placeholder="3448"></div></div>
+            <div class="form-group"><label>🔒 Password</label><input type="password" id="adminPassword" placeholder="Password"></div>
+            <button class="btn-primary" id="adminLoginBtn">Login as Admin</button>
+        </div>
+    </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="mainApp" class="main-app">
+    <nav class="navbar">
+        <div class="logo">🎤 VC Salary Tracker</div>
+        <div class="welcome-note">👋 Welcome</div>
+        <div><span class="status-badge" id="userRoleBadge"></span> <button class="btn-secondary" onclick="logout()">🚪 Logout</button></div>
+    </nav>
+    <div class="container">
+        <div id="userTopRow" class="top-three" style="display:none;">
+            <div class="profile-box">
+                <img id="profileImage" class="profile-pic" src="" onclick="openProfileModal()">
+                <button class="btn-secondary" onclick="openProfileModal()">Upload/Change Photo</button>
+            </div>
+            <div class="kpi-box">
+                <h3>✅ Select KPI Bonus</h3>
+                <div class="kpi-letters" id="kpiLetters"></div>
+                <div class="kpi-tagline" id="kpiTagline"></div>
+            </div>
+            <div class="earning-box" id="earningSummary"></div>
+        </div>
+        <div class="stat-row" id="viewerStats" style="display:none;">
+            <div class="stat-card"><div class="stat-number" id="baseEarnings">0</div><div class="stat-label">Base Earnings</div></div>
+            <div class="stat-card"><div class="stat-number" id="dutyDays">0</div><div class="stat-label">Duty Days</div></div>
+            <div class="stat-card"><div class="stat-number" id="absentDays">0</div><div class="stat-label">Absent Days</div></div>
+            <div class="stat-card"><div class="stat-number" id="offDays">0</div><div class="stat-label">Off Days</div></div>
+            <div class="stat-card"><div class="stat-number" id="otDays">0</div><div class="stat-label">OT Days</div></div>
+            <div class="stat-card"><div class="stat-number" id="backupDays">0</div><div class="stat-label">Backup Days</div></div>
+        </div>
+        <div class="grid-6" id="adminStats" style="display:none;">
+            <div class="stat-card"><div class="stat-number" id="totalEmployeesStat">0</div><div class="stat-label">Employees</div></div>
+            <div class="stat-card"><div class="stat-number" id="totalEarningsStat">0</div><div class="stat-label">Total Earnings</div></div>
+            <div class="stat-card"><div class="stat-number" id="totalDaysStat">0</div><div class="stat-label">Working Days</div></div>
+            <div class="stat-card"><div class="stat-number" id="totalAbsentsStat">0</div><div class="stat-label">Absents</div></div>
+            <div class="stat-card"><div class="stat-number" id="totalNTRStat">0</div><div class="stat-label">NTR</div></div>
+            <div class="stat-card"><div class="stat-number" id="totalOTStat">0</div><div class="stat-label">OT</div></div>
+            <div class="stat-card"><div class="stat-number" id="totalBackupStat">0</div><div class="stat-label">Backups</div></div>
+        </div>
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('attendance')">📅 Attendance Logs</div>
+            <div class="tab" onclick="switchTab('reports')">📈 Reports & Charts</div>
+            <div class="tab" onclick="switchTab('contacts')">📞 Contact Numbers</div>
+            <div id="adminTabBtn" class="tab" style="display:none;" onclick="switchTab('admin')">⚙️ Admin Control</div>
+            <div class="tab" onclick="switchTab('messages')">💬 Messages</div>
+        </div>
+        <div id="tabAttendance" class="tab-content">
+            <div class="card">
+                <h3>📅 Attendance Logs</h3>
+                <div class="search-box"><input type="text" id="attendanceSearch" placeholder="🔍 Search by name or OSS ID" oninput="filterAttendanceLogs()"></div>
+                <div id="attendanceLogsContainer"></div>
+            </div>
+        </div>
+        <div id="tabReports" class="tab-content" style="display:none"><div class="card"><h3>📊 Employee Performance</h3><canvas id="perfChart" height="250"></canvas></div></div>
+        <div id="tabContacts" class="tab-content" style="display:none"><div class="card"><h3>📞 Employee Contact Numbers (by Shift)</h3><div id="contactByShift"></div></div></div>
+        <div id="tabAdmin" class="tab-content" style="display:none">
+            <div class="card">
+                <h3>👥 Manage Employees, Team Leaders & Admins</h3>
+                <div style="margin-bottom:10px;">
+                    <button class="btn-secondary" onclick="switchManagementTab('employees')">Employees</button>
+                    <button class="btn-secondary" onclick="switchManagementTab('tls')">Team Leaders</button>
+                    <button class="btn-secondary" onclick="switchManagementTab('admins')">Admins</button>
+                </div>
+                <div id="managementEmployees" style="display:block;">
+                    <table class="inline-edit-table" id="employeesEditTable"><thead><tr><th>OSS ID</th><th>Name</th><th>Assigned Shift</th><th>Current Shift</th><th>Contact</th><th>Action</th></tr></thead><tbody></tbody></table>
+                    <button class="btn-secondary" onclick="addEmployeeRow()">➕ Add Employee</button>
+                </div>
+                <div id="managementTLs" style="display:none;">
+                    <table class="inline-edit-table" id="tlEditTable"><thead><tr><th>OSS ID</th><th>Name</th><th>Contact</th><th>Action</th></tr></thead><tbody></tbody></table>
+                    <button class="btn-secondary" onclick="addTLRow()">➕ Add TL</button>
+                </div>
+                <div id="managementAdmins" style="display:none;">
+                    <h4>Current Admins</h4>
+                    <table id="adminsListTable"><thead><tr><th>OSS ID</th><th>Name</th><th>Action</th></tr></thead><tbody></tbody></table>
+                    <div style="margin-top:10px;"><input id="addAdminOss" placeholder="OSS ID to add as Admin"><button class="btn-secondary" onclick="addAdminByOss()">Add Admin</button></div>
+                </div>
+                <button class="btn-secondary" style="margin-top:10px;" onclick="saveManagementChanges()">💾 Save All Changes</button>
+            </div>
+            <div class="card">
+                <h3>📆 Bi‑Monthly Attendance Periods</h3>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <input type="text" id="newPeriodName" placeholder="Period name, e.g., Jan-Feb">
+                    <input type="date" id="newPeriodStart" title="Start date (16th)">
+                    <button class="btn-secondary" onclick="addPayrollPeriod()">➕ Add Period</button>
+                </div>
+                <div id="periodTabsContainer" class="period-tabs"></div>
+                <div id="periodDetailContainer"></div>
+            </div>
+            <div class="card">
+                <h3>🎨 Customize Status Colors</h3>
+                <div id="statusColorConfig" class="grid-2"></div>
+                <button class="btn-secondary" onclick="saveStatusColors()">Save Colors</button>
+            </div>
+            <div class="card">
+                <h3>⚙️ Shift Salary Settings</h3><div class="grid-2" id="shiftSalaryEdit"></div><button class="btn-secondary" onclick="saveShiftSalaries()">Save Rates</button>
+            </div>
+            <div class="card">
+                <h3>🏷️ KPI Values per Shift</h3><div id="kpiPerShiftContainer"></div><button class="btn-secondary" onclick="saveKPIByShift()">Save KPI</button>
+            </div>
+            <div class="card">
+                <h3>🔐 Change Admin Password</h3>
+                <input type="password" id="oldAdminPass" placeholder="Current Password">
+                <input type="password" id="newAdminPass" placeholder="New Password" style="margin-top:5px;">
+                <button class="btn-secondary" onclick="changeAdminPassword()">Update</button>
+            </div>
+            <div class="card">
+                <h3>⚠️ Reset All Data</h3>
+                <button class="btn-danger" onclick="resetAllData()">Reset Everything</button>
+            </div>
+        </div>
+        <div id="tabMessages" class="tab-content" style="display:none">
+            <div class="card">
+                <h3>💬 Messages</h3>
+                <div id="messagesContainer"></div>
+                <div style="position:relative; display:flex; gap:5px; margin-top:10px;">
+                    <button class="btn-secondary emoji-btn" onclick="toggleEmojiPicker()">😊</button>
+                    <div id="emojiPicker" class="emoji-picker" style="position:absolute; bottom:40px; left:0;"></div>
+                    <textarea id="newMessage" placeholder="Write a message..." style="flex:1;"></textarea>
+                </div>
+                <button class="btn-secondary" onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- PROFILE MODAL -->
+<div id="profileModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeProfileModal()">&times;</span>
+        <h3>📸 Profile Picture</h3>
+        <div><img id="modalPreviewImg" style="max-width:250px; max-height:250px;"></div>
+        <input type="file" id="profileUpload" accept="image/*" onchange="loadImageForPreview()">
+        <button class="btn-secondary" onclick="uploadAndResizeProfile()">Save Picture</button>
+        <button class="btn-danger" onclick="removeProfilePicture()">Remove</button>
+    </div>
+</div>
+
+<script>
+// ================== FIREBASE INIT ==================
+const firebaseConfig = {
+    apiKey: "AIzaSyAUIFlDSkDbddrjOP9fdO_7Da2ZSsrLHtk",
+    authDomain: "vc-salary-tracker.firebaseapp.com",
+    projectId: "vc-salary-tracker",
+    storageBucket: "vc-salary-tracker.firebasestorage.app",
+    messagingSenderId: "357489110160",
+    appId: "1:357489110160:web:4e4dff560f705601043c15"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// ================== GLOBAL VARIABLES ==================
+let employees = [];
+let teamLeaders = [];
+let payrollPeriods = [];
+let messages = [];
+let statusColors = {};
+let shiftSalaries = { "Early Morning":450, "Morning":500, "Late Morning":550, "Early Evening":600, "Evening":650, "Late Evening":700, "Early Night":750, "Night":800, "Late Night":850 };
+let kpiByShift = {};
+const defaultKPI = {A:500,B:300,C:200,D:100};
+for(let s of ["Early Morning","Morning","Late Morning","Early Evening","Evening","Late Evening","Early Night","Night","Late Night"]) kpiByShift[s] = {...defaultKPI};
+let currentUser = { type: null, ossId: null, name: null, isAdmin: false };
+let adminPasswordHash = "321";
+let perfChart = null;
+const shiftOrder = ["Early Morning","Morning","Late Morning","Early Evening","Evening","Late Evening","Early Night","Night","Late Night"];
+const shortStatusMap = { "Early Morning":"EM","Morning":"M","Late Morning":"LM","Early Evening":"EE","Evening":"E","Late Evening":"LE","Early Night":"EN","Night":"N","Late Night":"LN", "Not Assigned":"N/A","OFF Day":"OFF","Notice To Report":"NTR","Overtime":"OT","Backup":"BKP","Half day":"HD","Absent":"A","Left":"LFT" };
+const fullStatusMap = {};
+for(let [k,v] of Object.entries(shortStatusMap)) fullStatusMap[v] = k;
+
+// ================== FIREBASE LISTENERS ==================
+function startListeners() {
+    db.collection("employees").onSnapshot((snap) => {
+        employees = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        checkAutoLogin();
+        refreshAllUI();
+    });
+    db.collection("teamLeaders").onSnapshot((snap) => {
+        teamLeaders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (document.getElementById('mainApp').style.display === 'block') refreshAllUI();
+    });
+    db.collection("payrollPeriods").onSnapshot((snap) => {
+        payrollPeriods = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (document.getElementById('mainApp').style.display === 'block') refreshAllUI();
+    });
+    db.collection("messages").onSnapshot((snap) => {
+        messages = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (document.getElementById('mainApp').style.display === 'block') renderMessages();
+    });
+    db.collection("settings").doc("global").onSnapshot((snap) => {
+        if (snap.exists) {
+            const data = snap.data();
+            if (data.shiftSalaries) shiftSalaries = data.shiftSalaries;
+            if (data.kpiByShift) kpiByShift = data.kpiByShift;
+            if (data.statusColors) statusColors = data.statusColors;
+            if (data.adminPassword) adminPasswordHash = data.adminPassword;
+        } else {
+            setDefaultSettings();
+        }
+        if (document.getElementById('mainApp').style.display === 'block') refreshAllUI();
+    });
+}
+
+function setDefaultSettings() {
+    const defaults = {
+        shiftSalaries, kpiByShift,
+        statusColors: { EM:'#2ecc71', M:'#27ae60', LM:'#2ecc71', EE:'#f1c40f', E:'#f39c12', LE:'#e67e22', EN:'#3498db', N:'#2980b9', LN:'#8e44ad', OT:'#e74c3c', BKP:'#e67e22', HD:'#95a5a6', OFF:'#7f8c8d', NTR:'#c0392b', A:'#c0392b', LFT:'#34495e', 'N/A':'#bdc3c7' },
+        adminPassword: "321"
+    };
+    db.collection("settings").doc("global").set(defaults);
+}
+
+async function seedInitialData() {
+    const snap = await db.collection("employees").get();
+    if (!snap.empty) return;
+    const batch = db.batch();
+    const names = ["Rubya Nowrin","Protima Rani","Sanjida Akter Nusrat","Fazle Rabby","Faysal Sarker","Sarker Amit","Md Kutub Uddin Mondol","Rahat Hossain","MD Mahmud Hasan","Tapon","Abdul Hasib","Sumon Hossen","Md Ibrahim Ahmad","Md Sanjan Khan","Al-Amin","Shahadat Hossain","Pritom Kumar Das","Dipro Dhar Dipu","Mubasshir Rahman Mahir","Md. Rofiqul Islam","Md Mostafizur Rahman","Abdullah Al Mamun","Md Imam hasan Mehedi","Mohammad Shahnawaz Shovon","Md Monir Ahamed","Miraz Hossain Chowdhury","Abrarul Haque Rifat","Sagor Ali","Muntasir Alom Khan","MD Rasel Hossen","Abidur Rahman Shuvro","Shihab Hossen Rifat","Sadman Samin","Md.Mozahidul Islam","Avishek Pal","Abid","Anamul Haque"];
+    const suffixes = ["2395","3575","4240","1126","1141","1686","1929","1960","2191","3274","3773","3797","3808","4063","4117","4315","4378","4384","4391","1420","2141","2386","3272","3448","3746","3770","3903","3921","3972","3977","3978","4105","4114","4119","4231","4312","4382"];
+    const shifts = ["Evening","Evening","Morning","Morning","Late Morning","Early Evening","Evening","Late Evening","Night","Early Night","Night","Late Night","Early Morning","Morning","Evening","Late Evening","Night","Early Night","Late Morning","Evening","Morning","Late Evening","Night","Morning","Evening","Early Morning","Late Morning","Evening","Night","Early Night","Late Night","Morning","Evening","Late Evening","Night","Early Morning","Morning"];
+    for (let i=0;i<names.length;i++) {
+        let oss = "BD-GX"+suffixes[i];
+        batch.set(db.collection("employees").doc(oss), { ossId: oss, name: names[i], assignedShift: shifts[i], currentShift: shifts[i], contact: "", isAdmin: (suffixes[i]==="3448"), profilePic: "" });
+    }
+    ["TL-Rahim","TL-Karim","TL-Fatema"].forEach((n,i)=> batch.set(db.collection("teamLeaders").doc("TL-"+("00"+(i+1)).slice(-3)), { ossId: "TL-"+("00"+(i+1)).slice(-3), name:n, contact:"" }));
+    await batch.commit();
+    setDefaultSettings();
+}
+
+// ================== LOGIN ==================
+function persistLogin(user) { localStorage.setItem('vc_currentUser', JSON.stringify(user)); }
+function clearLogin() { localStorage.removeItem('vc_currentUser'); }
+function checkAutoLogin() {
+    let saved = JSON.parse(localStorage.getItem('vc_currentUser'));
+    if (saved && employees.length > 0) {
+        let emp = employees.find(e=>e.ossId===saved.ossId);
+        if (emp && ((saved.type==='admin' && emp.isAdmin) || saved.type==='viewer')) {
+            currentUser = saved;
+            if (document.getElementById('mainApp').style.display !== 'block') showMainApp();
+        }
+    }
+}
+
+document.getElementById('loginTabs').addEventListener('click', (e) => {
+    let tab = e.target.closest('.login-tab');
+    if (!tab) return;
+    document.querySelectorAll('.login-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('userLoginPanel').style.display = tab.dataset.tab === 'user' ? 'block' : 'none';
+    document.getElementById('adminLoginPanel').style.display = tab.dataset.tab === 'admin' ? 'block' : 'none';
+});
+
+document.getElementById('userLoginBtn').addEventListener('click', () => {
+    let suffix = document.getElementById('userOssSuffix').value.trim();
+    let emp = employees.find(e => e.ossId === "BD-GX" + suffix);
+    if (emp) {
+        currentUser = { type: "viewer", ossId: emp.ossId, name: emp.name, isAdmin: false };
+        persistLogin(currentUser);
+        showMainApp();
+    } else {
+        showLoginError("OSS ID not found");
+    }
+});
+
+document.getElementById('adminLoginBtn').addEventListener('click', () => {
+    let suffix = document.getElementById('adminOssSuffix').value.trim();
+    let pwd = document.getElementById('adminPassword').value;
+    let emp = employees.find(e => e.ossId === "BD-GX" + suffix && e.isAdmin);
+    if (emp && pwd === adminPasswordHash) {
+        currentUser = { type: "admin", ossId: emp.ossId, name: emp.name, isAdmin: true };
+        persistLogin(currentUser);
+        showMainApp();
+    } else {
+        showLoginError("Invalid credentials");
+    }
+});
+
+function showLoginError(msg) {
+    let e = document.getElementById('loginError');
+    e.innerText = msg;
+    e.style.display = 'block';
+    setTimeout(() => e.style.display = 'none', 3000);
+}
+
+function showMainApp() {
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    refreshAllUI();
+}
+
+function logout() {
+    clearLogin();
+    location.reload();
+}
+
+// ================== HELPERS ==================
+function getShiftSalary(shift) { return shiftSalaries[shift] || 500; }
+function getEmployeeStats(ossId) {
+    let base = 0, present = 0, absent = 0, off = 0, ot = 0, backup = 0;
+    payrollPeriods.filter(p => p.visible !== false).forEach(p => {
+        if (p.attendance && p.attendance[ossId]) {
+            p.attendance[ossId].forEach(code => {
+                if (!code) return;
+                let full = fullStatusMap[code] || code;
+                let emp = employees.find(e => e.ossId === ossId);
+                if (!emp) return;
+                let rate = getShiftSalary(emp.assignedShift);
+                if (shiftOrder.includes(full)) { base += rate; present++; }
+                else if (full === "Overtime") { base += rate * 2; ot++; }
+                else if (full === "Backup") { base += rate * 2; backup++; }
+                else if (full === "Half day") { base += rate * 0.5; present++; }
+                else if (full === "OFF Day") off++;
+                else if (full === "Absent") absent++;
+            });
+        }
+    });
+    return { base, present, absent, off, ot, backup };
+}
+function formatDateDay(dateStr) {
+    let d = new Date(dateStr);
+    if (isNaN(d)) return dateStr;
+    let day = ('0' + d.getDate()).slice(-2);
+    let month = ('0' + (d.getMonth() + 1)).slice(-2);
+    let days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return `${day}-${month}<br>${days[d.getDay()]}`;
+}
+function getStatusColor(code) { return statusColors[code] || '#aaa'; }
+
+// ================== UI REFRESH ==================
+function refreshAllUI() {
+    document.getElementById('userRoleBadge').innerHTML = currentUser.isAdmin ? "👑 Admin" : `👤 ${currentUser.name}`;
+    if (currentUser.isAdmin) {
+        document.getElementById('userTopRow').style.display = 'none';
+        document.getElementById('viewerStats').style.display = 'none';
+        document.getElementById('adminStats').style.display = 'grid';
+        document.getElementById('adminTabBtn').style.display = 'inline-block';
+        updateAdminStats();
+        renderAdminSettings();
+        renderManagementTables();
+        renderPeriodTabs();
+        renderStatusColorConfig();
+    } else {
+        document.getElementById('userTopRow').style.display = 'flex';
+        document.getElementById('viewerStats').style.display = 'flex';
+        document.getElementById('adminStats').style.display = 'none';
+        document.getElementById('adminTabBtn').style.display = 'none';
+        let emp = employees.find(e => e.ossId === currentUser.ossId);
+        if (emp) document.getElementById('profileImage').src = emp.profilePic || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff00ff'%3E%3Cpath d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 4c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 13c-2.33 0-4.31-1.46-5.11-3.5h10.22c-.8 2.04-2.78 3.5-5.11 3.5z'/%3E%3C/svg%3E";
+        renderKPI();
+        updateViewerStats();
+    }
+    renderAttendanceLogs();
+    renderContacts();
+    refreshCharts();
+    renderMessages();
+}
+
+function updateAdminStats() {
+    let totalBase = 0, totalPresent = 0, totalAbsent = 0, totalOT = 0, totalBackup = 0;
+    employees.forEach(e => { let s = getEmployeeStats(e.ossId); totalBase += s.base; totalPresent += s.present; totalAbsent += s.absent; totalOT += s.ot; totalBackup += s.backup; });
+    document.getElementById('totalEmployeesStat').innerText = employees.length;
+    document.getElementById('totalEarningsStat').innerText = totalBase.toFixed(0);
+    document.getElementById('totalDaysStat').innerText = totalPresent;
+    document.getElementById('totalAbsentsStat').innerText = totalAbsent;
+    document.getElementById('totalOTStat').innerText = totalOT;
+    document.getElementById('totalBackupStat').innerText = totalBackup;
+}
+
+function updateViewerStats() {
+    let emp = employees.find(e => e.ossId === currentUser.ossId);
+    if (!emp) return;
+    let stats = getEmployeeStats(emp.ossId);
+    let selKPI = localStorage.getItem(`kpi_sel_${emp.ossId}`) || '';
+    let kpiAmt = selKPI ? (kpiByShift[emp.assignedShift]?.[selKPI] || 0) : 0;
+    document.getElementById('baseEarnings').innerText = stats.base.toFixed(0);
+    document.getElementById('dutyDays').innerText = stats.present;
+    document.getElementById('absentDays').innerText = stats.absent;
+    document.getElementById('offDays').innerText = stats.off;
+    document.getElementById('otDays').innerText = stats.ot;
+    document.getElementById('backupDays').innerText = stats.backup;
+    document.getElementById('earningSummary').innerHTML = `
+        <div class="earning-item"><span>Base Earnings:</span><span>${stats.base.toFixed(0)} BDT</span></div>
+        <div class="earning-item"><span>KPI Bonus:</span><span>${kpiAmt} BDT</span></div>
+        <div class="earning-item total"><span>Total:</span><span>${(stats.base + kpiAmt).toFixed(0)} BDT</span></div>`;
+}
+
+function renderKPI() {
+    let emp = employees.find(e => e.ossId === currentUser.ossId);
+    let sel = localStorage.getItem(`kpi_sel_${emp.ossId}`) || '';
+    let html = '';
+    ['A','B','C','D'].forEach((l,i) => {
+        html += `<div class="kpi-letter ${sel===l?'selected':''}" style="background:${['#2ecc71','#3498db','#f39c12','#e74c3c'][i]}" onclick="selectKPI('${l}')">${l}</div>`;
+    });
+    document.getElementById('kpiLetters').innerHTML = html;
+    let tags = { A:'🚀 "Outstanding! You\'re a star performer – keep shining!"', B:'⭐ "Great job! Excellence is a habit – you\'re on fire!"', C:'💪 "Solid effort! Every step forward builds your success."', D:'🌱 "Good start! Small wins lead to big achievements."' };
+    document.getElementById('kpiTagline').innerText = sel ? tags[sel] : 'Choose your KPI level';
+}
+function selectKPI(l) {
+    let emp = employees.find(e => e.ossId === currentUser.ossId);
+    let cur = localStorage.getItem(`kpi_sel_${emp.ossId}`) || '';
+    if (cur === l) localStorage.removeItem(`kpi_sel_${emp.ossId}`);
+    else localStorage.setItem(`kpi_sel_${emp.ossId}`, l);
+    renderKPI();
+    updateViewerStats();
+}
+
+// ================== ATTENDANCE LOGS ==================
+function renderAttendanceLogs() {
+    let container = document.getElementById('attendanceLogsContainer');
+    container.innerHTML = '';
+    let visible = payrollPeriods.filter(p => p.visible !== false);
+    if (!visible.length) { container.innerHTML = '<p>No periods available.</p>'; return; }
+    let search = document.getElementById('attendanceSearch')?.value.trim().toLowerCase() || '';
+    visible.forEach(period => {
+        let div = document.createElement('div');
+        div.innerHTML = `<h4>${period.name}</h4>`;
+        let wrap = document.createElement('div');
+        wrap.className = 'attendance-table-wrap';
+        let table = document.createElement('table');
+        table.className = 'attendance-table';
+        let thead = document.createElement('thead');
+        let hRow = document.createElement('tr');
+        hRow.innerHTML = '<th class="sticky-col col1">OSS ID</th><th class="sticky-col col2">Name</th><th class="sticky-col col3">Assigned Shift</th><th class="sticky-col col4">Current Shift</th>';
+        period.dates.forEach(d => { let th = document.createElement('th'); th.innerHTML = formatDateDay(d); hRow.appendChild(th); });
+        thead.appendChild(hRow);
+        table.appendChild(thead);
+        let tbody = document.createElement('tbody');
+        let sorted = [...employees].sort((a,b) => shiftOrder.indexOf(a.currentShift) - shiftOrder.indexOf(b.currentShift));
+        sorted.forEach(emp => {
+            if (search && !emp.ossId.toLowerCase().includes(search) && !emp.name.toLowerCase().includes(search)) return;
+            let row = document.createElement('tr');
+            row.innerHTML = `<td class="sticky-col col1">${emp.ossId}</td><td class="sticky-col col2">${emp.name}</td><td class="sticky-col col3">${emp.assignedShift}</td><td class="sticky-col col4">${emp.currentShift}</td>`;
+            let statuses = period.attendance?.[emp.ossId] || new Array(period.dates.length).fill('');
+            period.dates.forEach((d,i) => {
+                let td = document.createElement('td');
+                let code = statuses[i] || '';
+                if (code) td.innerHTML = `<span class="cell-short" style="background:${getStatusColor(code)}">${code}</span>`;
+                row.appendChild(td);
+            });
+            tbody.appendChild(row);
+        });
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        div.appendChild(wrap);
+        container.appendChild(div);
+    });
+}
+function filterAttendanceLogs() { renderAttendanceLogs(); }
+
+// ================== CONTACTS ==================
+function renderContacts() {
+    let container = document.getElementById('contactByShift');
+    let map = {};
+    employees.forEach(e => { if (!map[e.currentShift]) map[e.currentShift] = []; map[e.currentShift].push(e); });
+    let html = '';
+    shiftOrder.forEach(shift => {
+        let emps = map[shift];
+        if (!emps || emps.length === 0) return;
+        html += `<h4>${shift}</h4><table><tr><th>OSS ID</th><th>Name</th><th>Contact</th></tr>`;
+        emps.forEach(e => html += `<tr><td>${e.ossId}</td><td>${e.name}</td><td>${e.contact||'—'} ${e.contact?`<a href="tel:${e.contact}" class="call-btn">📞</a>`:''}</td></tr>`);
+        html += '</table><br>';
+    });
+    container.innerHTML = html;
+}
+
+// ================== REPORTS ==================
+function refreshCharts() {
+    let ctx = document.getElementById('perfChart').getContext('2d');
+    if (perfChart) perfChart.destroy();
+    perfChart = new Chart(ctx, { type:'bar', data:{ labels: employees.map(e=>e.name), datasets:[{ label:'Total Base (BDT)', data: employees.map(e=>getEmployeeStats(e.ossId).base), backgroundColor:'rgba(255,0,255,0.6)' }] } });
+}
+
+// ================== MANAGEMENT ==================
+function renderManagementTables() {
+    let empBody = document.querySelector('#employeesEditTable tbody');
+    empBody.innerHTML = '';
+    employees.forEach((emp, idx) => {
+        let row = empBody.insertRow();
+        row.innerHTML = `
+            <td><input value="${emp.ossId}" data-field="ossId" data-idx="${idx}"></td>
+            <td><input value="${emp.name}" data-field="name" data-idx="${idx}"></td>
+            <td><select data-field="assignedShift" data-idx="${idx}">${shiftOrder.map(s=>`<option ${emp.assignedShift===s?'selected':''}>${s}</option>`).join('')}</select></td>
+            <td><select data-field="currentShift" data-idx="${idx}">${shiftOrder.map(s=>`<option ${emp.currentShift===s?'selected':''}>${s}</option>`).join('')}</select></td>
+            <td><input value="${emp.contact||''}" data-field="contact" data-idx="${idx}"></td>
+            <td><button class="btn-danger" onclick="deleteEmployeeRow(${idx})">🗑️</button></td>`;
+    });
+    let tlBody = document.querySelector('#tlEditTable tbody');
+    tlBody.innerHTML = '';
+    teamLeaders.forEach((tl, idx) => {
+        let row = tlBody.insertRow();
+        row.innerHTML = `
+            <td><input value="${tl.ossId}" data-field="ossId" data-tlidx="${idx}"></td>
+            <td><input value="${tl.name}" data-field="name" data-tlidx="${idx}"></td>
+            <td><input value="${tl.contact||''}" data-field="contact" data-tlidx="${idx}"></td>
+            <td><button class="btn-danger" onclick="deleteTLRow(${idx})">🗑️</button></td>`;
+    });
+    renderAdminsTab();
+}
+function renderAdminsTab() {
+    let tbody = document.querySelector('#adminsListTable tbody');
+    tbody.innerHTML = '';
+    employees.filter(e=>e.isAdmin).forEach(a => {
+        let row = tbody.insertRow();
+        row.innerHTML = `<td>${a.ossId}</td><td>${a.name}</td><td><button class="btn-danger" onclick="removeAdminByOss('${a.ossId}')">Remove</button></td>`;
+    });
+}
+async function saveManagementChanges() {
+    const batch = db.batch();
+    document.querySelectorAll('#employeesEditTable tbody tr').forEach((row, idx) => {
+        let emp = employees[idx];
+        emp.ossId = row.querySelector('[data-field="ossId"]').value;
+        emp.name = row.querySelector('[data-field="name"]').value;
+        emp.assignedShift = row.querySelector('[data-field="assignedShift"]').value;
+        emp.currentShift = row.querySelector('[data-field="currentShift"]').value;
+        emp.contact = row.querySelector('[data-field="contact"]').value;
+        batch.set(db.collection("employees").doc(emp.ossId), emp);
+    });
+    document.querySelectorAll('#tlEditTable tbody tr').forEach((row, idx) => {
+        let tl = teamLeaders[idx];
+        tl.ossId = row.querySelector('[data-field="ossId"]').value;
+        tl.name = row.querySelector('[data-field="name"]').value;
+        tl.contact = row.querySelector('[data-field="contact"]').value;
+        batch.set(db.collection("teamLeaders").doc(tl.ossId), tl);
+    });
+    await batch.commit();
+    alert('Saved.');
+}
+function addEmployeeRow() { employees.push({ ossId:'BD-GX', name:'New', assignedShift:'Morning', currentShift:'Morning', contact:'', isAdmin:false, profilePic:'' }); renderManagementTables(); }
+function deleteEmployeeRow(idx) { employees.splice(idx,1); renderManagementTables(); }
+function addTLRow() { teamLeaders.push({ ossId:'TL-', name:'New TL', contact:'' }); renderManagementTables(); }
+function deleteTLRow(idx) { teamLeaders.splice(idx,1); renderManagementTables(); }
+function switchManagementTab(tab) {
+    document.getElementById('managementEmployees').style.display = tab==='employees'?'block':'none';
+    document.getElementById('managementTLs').style.display = tab==='tls'?'block':'none';
+    document.getElementById('managementAdmins').style.display = tab==='admins'?'block':'none';
+    if (tab==='admins') renderAdminsTab();
+}
+async function addAdminByOss() {
+    let oss = document.getElementById('addAdminOss').value.trim();
+    let emp = employees.find(e=>e.ossId===oss);
+    if (emp) { emp.isAdmin = true; await db.collection("employees").doc(emp.ossId).set(emp); alert('Done'); }
+    else alert('Not found');
+}
+async function removeAdminByOss(oss) {
+    if (oss==="BD-GX3448") return alert('Cannot remove super admin');
+    let emp = employees.find(e=>e.ossId===oss);
+    if (emp) { emp.isAdmin = false; await db.collection("employees").doc(emp.ossId).set(emp); }
+}
+
+// ================== PAYROLL PERIODS ==================
+async function addPayrollPeriod() {
+    let name = document.getElementById('newPeriodName').value.trim();
+    let start = document.getElementById('newPeriodStart').value;
+    if (!name || !start) return;
+    let dates = [];
+    let d = new Date(start);
+    for (let i=0;i<31;i++) { let nd = new Date(d); nd.setDate(nd.getDate()+i); dates.push(nd.toISOString().slice(0,10)); }
+    let period = { id: Date.now().toString(), name, startDate: start, dates, attendance: {}, visible: true };
+    await db.collection("payrollPeriods").doc(period.id).set(period);
+}
+async function deletePeriod(id) { await db.collection("payrollPeriods").doc(id).delete(); }
+async function togglePeriodVisibility(id) {
+    let p = payrollPeriods.find(p=>p.id===id);
+    if (p) { p.visible = !p.visible; await db.collection("payrollPeriods").doc(p.id).set(p, {merge:true}); }
+}
+function renderPeriodTabs() {
+    let container = document.getElementById('periodTabsContainer');
+    container.innerHTML = '';
+    payrollPeriods.forEach(p => { container.innerHTML += `<span class="period-tab ${p.visible?'active':''}" onclick="openPeriodDetail('${p.id}')">${p.name} ${p.visible?'👁':''}</span> `; });
+}
+function openPeriodDetail(id) {
+    let period = payrollPeriods.find(p=>p.id===id);
+    if (!period) return;
+    let detail = document.getElementById('periodDetailContainer');
+    detail.innerHTML = `
+        <h4>${period.name} <button class="btn-danger btn-small" onclick="deletePeriod('${period.id}')">Delete</button>
+            <label><input type="checkbox" onchange="togglePeriodVisibility('${period.id}')" ${period.visible?'checked':''}> Visible</label></h4>
+        <div class="attendance-table-wrap" style="max-height:400px;">
+            <table class="attendance-table" id="periodEditTable">
+                <thead><tr>
+                    <th class="sticky-col col1">OSS ID</th><th class="sticky-col col2">Name</th><th class="sticky-col col3">Assigned</th><th class="sticky-col col4">Current</th>
+                    ${period.dates.map((d,i)=>`<th><span style="cursor:pointer;" onclick="this.nextElementSibling.showPicker()">${formatDateDay(d)}</span><input type="date" value="${d}" style="display:none;" onchange="updatePeriodDate('${period.id}',${i},this.value)"></th>`).join('')}
+                </tr></thead><tbody></tbody>
+            </table>
+        </div>
+        <button class="btn-secondary" onclick="savePeriodAttendance('${period.id}')">Save Attendance</button>`;
+    let tbody = detail.querySelector('tbody');
+    let sorted = [...employees].sort((a,b)=>shiftOrder.indexOf(a.currentShift)-shiftOrder.indexOf(b.currentShift));
+    sorted.forEach(emp => {
+        let row = tbody.insertRow();
+        row.innerHTML = `<td class="sticky-col col1">${emp.ossId}</td><td class="sticky-col col2">${emp.name}</td><td class="sticky-col col3">${emp.assignedShift}</td><td class="sticky-col col4">${emp.currentShift}</td>`;
+        let statuses = period.attendance?.[emp.ossId] || new Array(period.dates.length).fill('');
+        period.dates.forEach((d,i)=>{
+            let td = row.insertCell();
+            let sel = document.createElement('select');
+            sel.style.width='70px';
+            sel.innerHTML = `<option value="">Select</option>` + Object.entries(shortStatusMap).map(([full,sh])=>`<option value="${sh}" ${statuses[i]===sh?'selected':''}>${full}</option>`).join('');
+            td.appendChild(sel);
+        });
+    });
+}
+function updatePeriodDate(periodId, col, newDate) { let p = payrollPeriods.find(p=>p.id===periodId); if (p) p.dates[col] = newDate; }
+async function savePeriodAttendance(periodId) {
+    let period = payrollPeriods.find(p=>p.id===periodId);
+    let rows = document.querySelectorAll('#periodEditTable tbody tr');
+    let att = {};
+    let sorted = [...employees].sort((a,b)=>shiftOrder.indexOf(a.currentShift)-shiftOrder.indexOf(b.currentShift));
+    rows.forEach((row, i) => {
+        let ossId = sorted[i].ossId;
+        let arr = [];
+        for (let j=4;j<row.cells.length;j++) { let sel = row.cells[j].querySelector('select'); arr.push(sel ? sel.value : ''); }
+        att[ossId] = arr;
+    });
+    period.attendance = att;
+    await db.collection("payrollPeriods").doc(period.id).set(period);
+    alert('Saved');
+}
+
+// ================== STATUS COLORS ==================
+function renderStatusColorConfig() {
+    let cont = document.getElementById('statusColorConfig');
+    cont.innerHTML = '';
+    Object.values(shortStatusMap).filter((v,i,a)=>a.indexOf(v)===i).forEach(code => {
+        let full = fullStatusMap[code] || code;
+        cont.innerHTML += `<div><label>${code} (${full})</label><input type="color" id="color_${code}" value="${statusColors[code]||'#aaa'}"></div>`;
+    });
+}
+async function saveStatusColors() {
+    Object.values(shortStatusMap).filter((v,i,a)=>a.indexOf(v)===i).forEach(code => { statusColors[code] = document.getElementById(`color_${code}`).value; });
+    await db.collection("settings").doc("global").set({ statusColors }, {merge:true});
+}
+
+// ================== SHIFT & KPI SETTINGS ==================
+function renderAdminSettings() {
+    let div = document.getElementById('shiftSalaryEdit');
+    div.innerHTML = '';
+    for (let [sh,rate] of Object.entries(shiftSalaries)) div.innerHTML += `<div><label>${sh}</label><input id="shift_${sh.replace(/\s/g,'_')}" value="${rate}"></div>`;
+    let kdiv = document.getElementById('kpiPerShiftContainer');
+    kdiv.innerHTML = '';
+    for (let sh of shiftOrder) {
+        let vals = kpiByShift[sh] || defaultKPI;
+        kdiv.innerHTML += `<h4>${sh}</h4> A:<input id="kpi_${sh}_A" value="${vals.A}" style="width:80px"> B:<input id="kpi_${sh}_B" value="${vals.B}" style="width:80px"> C:<input id="kpi_${sh}_C" value="${vals.C}" style="width:80px"> D:<input id="kpi_${sh}_D" value="${vals.D}" style="width:80px"><br>`;
+    }
+}
+async function saveShiftSalaries() {
+    for (let s of Object.keys(shiftSalaries)) shiftSalaries[s] = parseFloat(document.getElementById(`shift_${s.replace(/\s/g,'_')}`).value);
+    await db.collection("settings").doc("global").set({ shiftSalaries }, {merge:true});
+}
+async function saveKPIByShift() {
+    for (let sh of shiftOrder) {
+        kpiByShift[sh] = { A: parseFloat(document.getElementById(`kpi_${sh}_A`).value)||0, B: parseFloat(document.getElementById(`kpi_${sh}_B`).value)||0, C: parseFloat(document.getElementById(`kpi_${sh}_C`).value)||0, D: parseFloat(document.getElementById(`kpi_${sh}_D`).value)||0 };
+    }
+    await db.collection("settings").doc("global").set({ kpiByShift }, {merge:true});
+}
+async function changeAdminPassword() {
+    let old = document.getElementById('oldAdminPass').value;
+    let nw = document.getElementById('newAdminPass').value;
+    if (old !== adminPasswordHash) return alert('Wrong password');
+    if (nw.length<3) return alert('Min 3 chars');
+    adminPasswordHash = nw;
+    await db.collection("settings").doc("global").set({ adminPassword: nw }, {merge:true});
+    alert('Updated');
+}
+
+// ================== MESSAGES ==================
+function renderMessages() {
+    let cont = document.getElementById('messagesContainer');
+    cont.innerHTML = '';
+    let vis = messages.filter(m => !m.hidden || currentUser.isAdmin);
+    vis.forEach(m => {
+        let div = document.createElement('div');
+        div.className = m.hidden ? 'msg-hidden' : '';
+        div.style.cssText = 'margin:5px 0;padding:5px;background:#1e1e2e;border-radius:5px;';
+        div.innerHTML = `<strong>${m.from}:</strong> ${m.text} <small>${m.time}</small>`;
+        if (currentUser.isAdmin) {
+            let del = document.createElement('button'); del.className='btn-danger btn-small'; del.innerText='Delete';
+            del.onclick = async () => { await db.collection("messages").doc(m.id).delete(); };
+            let hide = document.createElement('button'); hide.className='btn-secondary btn-small'; hide.innerText=m.hidden?'Show':'Hide';
+            hide.onclick = async () => { await db.collection("messages").doc(m.id).update({ hidden: !m.hidden }); };
+            div.appendChild(del); div.appendChild(hide);
+        }
+        cont.appendChild(div);
+    });
+}
+function toggleEmojiPicker() {
+    let picker = document.getElementById('emojiPicker');
+    if (picker.style.display==='flex') { picker.style.display='none'; return; }
+    picker.style.display='flex';
+    picker.innerHTML = '';
+    ['😀','😂','😍','👍','🔥','🎉','❤️','😢','😡','🤔','👏','💪','🙌','✨','💯'].forEach(e => {
+        let span = document.createElement('span'); span.style.cursor='pointer'; span.style.fontSize='20px'; span.innerText=e;
+        span.onclick = () => { document.getElementById('newMessage').value += e; picker.style.display='none'; };
+        picker.appendChild(span);
+    });
+}
+async function sendMessage() {
+    let text = document.getElementById('newMessage').value.trim();
+    if (!text) return;
+    await db.collection("messages").doc(Date.now().toString()).set({ from: currentUser.name, text, time: new Date().toLocaleString(), hidden: false });
+    document.getElementById('newMessage').value = '';
+}
+
+// ================== PROFILE ==================
+function openProfileModal() { document.getElementById('profileModal').style.display='flex'; }
+function closeProfileModal() { document.getElementById('profileModal').style.display='none'; }
+function loadImageForPreview() {
+    let f = document.getElementById('profileUpload').files[0];
+    if (f) { let reader = new FileReader(); reader.onload = e => document.getElementById('modalPreviewImg').src = e.target.result; reader.readAsDataURL(f); }
+}
+async function uploadAndResizeProfile() {
+    let f = document.getElementById('profileUpload').files[0];
+    if (!f) return;
+    let reader = new FileReader();
+    reader.onload = async function(e) {
+        let img = new Image();
+        img.onload = async function() {
+            let canvas = document.createElement('canvas'); canvas.width=250; canvas.height=250;
+            canvas.getContext('2d').drawImage(img,0,0,250,250);
+            let data = canvas.toDataURL('image/jpeg',0.8);
+            let emp = employees.find(e=>e.ossId===currentUser.ossId);
+            if (emp) { emp.profilePic = data; await db.collection("employees").doc(emp.ossId).set(emp); }
+            closeProfileModal();
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(f);
+}
+async function removeProfilePicture() {
+    let emp = employees.find(e=>e.ossId===currentUser.ossId);
+    if (emp) { emp.profilePic = ''; await db.collection("employees").doc(emp.ossId).set(emp); closeProfileModal(); }
+}
+
+// ================== TABS ==================
+function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(t=>t.style.display='none');
+    document.getElementById('tab'+tab.charAt(0).toUpperCase()+tab.slice(1)).style.display='block';
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    event.target.classList.add('active');
+    if (tab==='reports') refreshCharts();
+}
+
+// ================== RESET ==================
+async function resetAllData() {
+    if (!confirm('Delete all data?')) return;
+    for (let col of ["employees","teamLeaders","payrollPeriods","messages"]) {
+        let snap = await db.collection(col).get();
+        let batch = db.batch();
+        snap.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+    }
+    await db.collection("settings").doc("global").delete();
+    location.reload();
+}
+
+// ================== INIT ==================
+startListeners();
+seedInitialData();
+</script>
+</body>
+</html>
